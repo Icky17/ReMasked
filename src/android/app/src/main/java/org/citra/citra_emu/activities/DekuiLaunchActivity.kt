@@ -28,8 +28,10 @@ class DekuiLaunchActivity : AppCompatActivity() {
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importGame(uri)
     }
+    private var autoStart=false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        autoStart=savedInstanceState==null && intent.getBooleanExtra("auto_start",false)
         prepareSharedStorage()
         onBackPressedDispatcher.addCallback(this,object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { finish() }
@@ -76,6 +78,19 @@ class DekuiLaunchActivity : AppCompatActivity() {
         if(recovered)check(prefs.edit().putBoolean("ready",true).commit())
         buildLauncher()
         if(recovered)status.text="Existing game data restored. Re-select any external texture folder in Settings → Graphics."
+        if(autoStart) { autoStart=false;startAutomatically() }
+    }
+
+    /** Optional auto-start. The pending flag is cleared once emulation starts, so a crash during boot skips the next auto-start. */
+    private fun startAutomatically() {
+        if(!prefs.getBoolean("auto-start",false) || !game.isFile || !prefs.getBoolean("ready",false))return
+        if(prefs.getBoolean("auto-start-pending",false)) {
+            prefs.edit().remove("auto-start-pending").apply()
+            status.text="Auto-start was skipped because the last start did not finish."
+            return
+        }
+        check(prefs.edit().putBoolean("auto-start-pending",true).commit())
+        if(!openGame(keepMenu=true))prefs.edit().remove("auto-start-pending").apply()
     }
 
     private fun buildLauncher() {
@@ -222,9 +237,10 @@ class DekuiLaunchActivity : AppCompatActivity() {
     private fun openSettings(page: String="General") {
         startActivity(Intent(this,DekuiSettingsActivity::class.java).putExtra("page",page))
     }
-    private fun openGame() {
+    /** keepMenu: leaving the game returns to this menu instead of closing the app. */
+    private fun openGame(keepMenu: Boolean=false): Boolean {
         if(org.citra.citra_emu.utils.DekuiAdultLinkSetup.generating || org.citra.citra_emu.utils.DekuiTwilightLinkSetup.generating) {
-            android.widget.Toast.makeText(this,"Wait for mod generation to finish",android.widget.Toast.LENGTH_LONG).show();return
+            android.widget.Toast.makeText(this,"Wait for mod generation to finish",android.widget.Toast.LENGTH_LONG).show();return false
         }
 
         runCatching { org.citra.citra_emu.utils.DekuiHudUpgrade.apply(this) }.onFailure {
@@ -232,19 +248,20 @@ class DekuiLaunchActivity : AppCompatActivity() {
         }
         runCatching { org.citra.citra_emu.utils.DekuiPcControls.apply(this) }.onFailure {
             status.text = "PC controls upgrade: ${it.message}"
-            return
+            return false
         }
         org.citra.citra_emu.features.settings.model.Settings().loadSettings()
         if (org.citra.citra_emu.features.settings.model.BooleanSetting.CUSTOM_TEXTURES.boolean && !DekuiTextureStorage.readable()) {
             openSettings("Graphics")
             status.text = "Texture folder is unavailable. Reconnect storage or choose the folder again."
-            return
+            return false
         }
         startActivity(Intent(this,EmulationActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.fromFile(game)
-            putExtra("launched_from_shortcut",true)
+            putExtra("launched_from_shortcut",!keepMenu)
         })
-        finish()
+        if(!keepMenu)finish()
+        return true
     }
 }

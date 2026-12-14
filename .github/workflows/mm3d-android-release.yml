@@ -110,18 +110,24 @@ jobs:
           import base64, os
           from pathlib import Path
           value = os.environ.get('KEYSTORE_BASE64', '')
-          if not value:
-              raise SystemExit('Android signing secret is missing')
           root = Path(os.environ['ANDROID_USER_HOME'])
           root.mkdir(mode=0o700, parents=True, exist_ok=True)
           path = root/'debug.keystore'
-          path.write_bytes(base64.b64decode(value, validate=True))
+          if not value:
+              # Fork test build: no signing secret, use a throwaway key.
+              import subprocess
+              subprocess.run(['keytool','-genkeypair','-keystore',str(path),'-storepass','forktest','-keypass','forktest',
+                              '-alias','forktest','-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=Fork test'],check=True)
+              with open(os.environ['GITHUB_ENV'],'a') as env:
+                  env.write('ANDROID_KEYSTORE_PASS=forktest\nANDROID_KEY_ALIAS=forktest\n')
+          else:
+              path.write_bytes(base64.b64decode(value, validate=True))
           path.chmod(0o600)
           PY
       - name: Build signed optimized APK
         env:
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS || env.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || env.ANDROID_KEY_ALIAS }}
         run: |
           cat > "$RUNNER_TEMP/dekui-ci.init.gradle" <<'GRADLE'
           allprojects {
@@ -166,7 +172,7 @@ jobs:
                   raise SystemExit("Optimized APK contains the development Vulkan validation layer")
           cert = subprocess.check_output([str(sdk/'apksigner'), 'verify', '--print-certs', str(apk)], text=True)
           expected = '73e734704569a6f17f126bf09c243c24442f3e68c2ab20256b31cb44c6631615'
-          if not re.search(r'Signer #1 certificate SHA-256 digest: '+expected, cert):
+          if os.environ.get('ANDROID_KEY_ALIAS') != 'forktest' and not re.search(r'Signer #1 certificate SHA-256 digest: '+expected, cert):
               raise SystemExit('APK signing identity does not match existing installations')
           badging = subprocess.check_output([str(sdk/'aapt'), 'dump', 'badging', str(apk)], text=True)
           if "name='io.github.otpr26.dekuifork'" not in badging.splitlines()[0]:

@@ -328,6 +328,7 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     fun onEmulationStarted() {
+        getSharedPreferences("dekui-launch", MODE_PRIVATE).edit().remove("auto-start-pending").apply()
         emulationViewModel.setEmulationStarted(true)
         isEmulationReady = true
         if (isRotationBlocked) {
