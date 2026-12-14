@@ -223,6 +223,11 @@ class DekuiSettingsActivity : AppCompatActivity() {
                 note("Game data: Internal storage/mm3dport\nHUD settings, controller bindings, saves and mods are stored here.")
                 iconSelection()
                 bool("Show frame rate","show_performance")
+                val launch=getSharedPreferences("dekui-launch",MODE_PRIVATE)
+                toggle("Start game when the app opens",launch.getBoolean("auto-start",false)) {
+                    launch.edit().putBoolean("auto-start",it).remove("auto-start-pending").apply()
+                }
+                note("Skips the start menu. Leaving the game returns to the start menu.")
                 slider("Menu size",size.toFloat(),0f,40f) { update("android_menu_text_size" to it.toInt());size=it.toInt();render() }
                 addButton("Reset menu size") { update("android_menu_text_size" to 20);size=20;render() }
                 note("Settings are saved as you change them and are shared with the in-game menu.")

@@ -94,7 +94,9 @@ class MainActivity :
                     addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 })
             } else {
-                startActivity(android.content.Intent(this, org.citra.citra_emu.activities.DekuiLaunchActivity::class.java))
+                startActivity(android.content.Intent(this, org.citra.citra_emu.activities.DekuiLaunchActivity::class.java)
+                    .putExtra("auto_start", savedInstanceState==null && intent?.action==android.content.Intent.ACTION_MAIN &&
+                        (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0))
             }
             finish()
             return
